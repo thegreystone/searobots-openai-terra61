@@ -5,6 +5,7 @@ import se.hirt.searobots.api.*;
 /** A hunter which turns its sensors into a bounded, short-lived firing estimate. */
 public final class TerraSubmarine implements SubmarineController {
     private SonarTrack track = new SonarTrack(15);
+    private BattleArea battleArea;
     private long lastShot = -10000;
     private long warningTick = -10000;
     private double evasiveDepth;
@@ -16,6 +17,7 @@ public final class TerraSubmarine implements SubmarineController {
     @Override public TorpedoController createTorpedoController() { return new TerraTorpedo(); }
     @Override public void onMatchStart(MatchContext context) {
         track = new SonarTrack(15);
+        battleArea = context.config().battleArea();
         lastShot = -10000;
         warningTick = -10000;
         evasiveDepth = -100;
@@ -82,6 +84,12 @@ public final class TerraSubmarine implements SubmarineController {
                 lastShot = in.tick();
                 shots++;
             }
+        }
+        // Retain a margin from the boundary after all weapons have been used.
+        if (in.self().torpedoesRemaining() == 0 && battleArea != null) {
+            var v = in.groundVelocity();
+            double projected = battleArea.distanceToBoundary(pos.x() + v.x() * 50, pos.y() + v.y() * 50);
+            if (projected < 1200) course = Math.atan2(-pos.x(), -pos.y());
         }
         // Look ahead for seabed and steer away from the steepest obstruction.
         var terrain = in.environment().terrain();

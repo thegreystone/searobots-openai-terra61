@@ -57,6 +57,35 @@ class TerraSubmarineTest {
         assertTrue(out.planes > 0, "the warning should not command a dive into a shallow seabed");
     }
 
+    @Test void emptySubmarineTurnsAwayFromBoundaryButContinuesHuntingInside() {
+        var sub = new TerraSubmarine();
+        start(sub, DEEP_WATER);
+        var out = new RecordingOutput();
+
+        sub.onTick(boundaryInput(0, 6000), out);
+        assertTrue(Math.abs(out.rudder) > 0.9, "an unarmed submarine approaching the edge should turn inward");
+
+        sub.onTick(boundaryInput(0, 4000), out);
+        assertEquals(0, out.rudder, 1e-9, "inside the area it should continue toward the contact");
+
+        sub.onTick(boundaryInput(8, 6000), out);
+        assertEquals(0, out.rudder, 1e-9, "the depleted-weapons rule should not change an armed approach");
+    }
+
+    private static SubmarineInput boundaryInput(int torpedoes, double y) {
+        return new SubmarineInput() {
+            public long tick() { return 1000; }
+            public double deltaTimeSeconds() { return 0.02; }
+            public SubmarineState self() {
+                return new SubmarineState(Pose.at(0, y, -100, 0),
+                        new Velocity(new Vec3(0, 12, 0), Vec3.ZERO), 0, 1000, torpedoes);
+            }
+            public EnvironmentSnapshot environment() { return new EnvironmentSnapshot(DEEP_WATER, List.of(), STILL_WATER); }
+            public List<SonarContact> activeSonarReturns() { return List.of(TARGET); }
+            public int activeSonarCooldownTicks() { return 1; }
+        };
+    }
+
     private static SubmarineInput input(long tick, List<SonarContact> passive, List<SonarContact> active) {
         return input(tick, passive, active, DEEP_WATER);
     }
@@ -80,9 +109,9 @@ class TerraSubmarineTest {
     }
 
     private static final class RecordingOutput implements SubmarineOutput {
-        double planes;
+        double planes, rudder;
         int launches;
-        public void setRudder(double value) { }
+        public void setRudder(double value) { rudder = value; }
         public void setSternPlanes(double value) { planes = value; }
         public void setThrottle(double value) { }
         public void setBallast(double value) { }

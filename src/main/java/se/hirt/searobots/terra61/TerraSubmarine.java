@@ -55,7 +55,7 @@ public final class TerraSubmarine implements SubmarineController {
             double dx = estimate.x() - pos.x(), dy = estimate.y() - pos.y();
             double range = Math.hypot(dx, dy), bearing = Math.atan2(dx, dy);
             // Save weapons until the torpedo can reach a target that turns away.
-            if (range < 2500 && range > 250 && Math.abs(angle(bearing - in.self().pose().heading())) < 0.35) {
+            if (range < 2500 && range > 400 && Math.abs(angle(bearing - in.self().pose().heading())) < 0.35) {
                 String mission = estimate.x() + "," + estimate.y() + "," + depth;
                 out.launchTorpedo(new TorpedoLaunchCommand(bearing, 0, 5, mission));
                 lastShot = in.tick();

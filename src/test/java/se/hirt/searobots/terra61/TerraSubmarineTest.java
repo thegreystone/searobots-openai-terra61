@@ -1,0 +1,86 @@
+package se.hirt.searobots.terra61;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import se.hirt.searobots.api.*;
+
+class TerraSubmarineTest {
+    private static final TerrainMap DEEP_WATER = new TerrainMap(
+            new double[] {-1000, -1000, -1000, -1000}, 2, 2, -10000, -10000, 20000);
+    private static final TerrainMap SHALLOW_WATER = new TerrainMap(
+            new double[] {-200, -200, -200, -200}, 2, 2, -10000, -10000, 20000);
+    private static final SonarContact TORPEDO = new SonarContact(
+            0, 20, 0, false, 23, 0.01, 0, Double.NaN, 0, Double.NaN, Double.NaN,
+            SonarContact.Classification.TORPEDO);
+    private static final SonarContact TARGET = new SonarContact(
+            0, 20, 1000, true, 0, 0.01, 20, Double.NaN, 0.8, 0, -100,
+            SonarContact.Classification.SUBMARINE);
+
+    @Test void earlyTorpedoWarningPersistsAndThenExpires() {
+        var sub = new TerraSubmarine();
+        sub.onMatchStart(null);
+        var out = new RecordingOutput();
+
+        sub.onTick(input(1000, List.of(TORPEDO), List.of()), out);
+        assertTrue(out.planes < 0, "a warning in deep water should command a dive");
+
+        sub.onTick(input(1499, List.of(), List.of()), out);
+        assertTrue(out.planes < 0, "the maneuver should persist through a sonar gap");
+
+        sub.onTick(input(1501, List.of(), List.of()), out);
+        assertEquals(0, out.planes, 1e-9, "the maneuver should expire without another warning");
+    }
+
+    @Test void torpedoContactAfterOwnLaunchDoesNotStartEarlyWarning() {
+        var sub = new TerraSubmarine();
+        sub.onMatchStart(null);
+        var out = new RecordingOutput();
+
+        sub.onTick(input(1000, List.of(), List.of(TARGET)), out);
+        assertEquals(1, out.launches);
+
+        sub.onTick(input(1001, List.of(TORPEDO), List.of()), out);
+        assertEquals(0, out.planes, 1e-9,
+                "a torpedo heard after launching could be ours and must not start the depth warning");
+    }
+
+    @Test void warningInShallowWaterCommandsAnAscent() {
+        var sub = new TerraSubmarine();
+        sub.onMatchStart(null);
+        var out = new RecordingOutput();
+
+        sub.onTick(input(1000, List.of(TORPEDO), List.of(), SHALLOW_WATER), out);
+        assertTrue(out.planes > 0, "the warning should not command a dive into a shallow seabed");
+    }
+
+    private static SubmarineInput input(long tick, List<SonarContact> passive, List<SonarContact> active) {
+        return input(tick, passive, active, DEEP_WATER);
+    }
+
+    private static SubmarineInput input(long tick, List<SonarContact> passive, List<SonarContact> active, TerrainMap terrain) {
+        return new SubmarineInput() {
+            public long tick() { return tick; }
+            public double deltaTimeSeconds() { return 0.02; }
+            public SubmarineState self() {
+                return new SubmarineState(Pose.at(0, 0, -100, 0), Velocity.ZERO, 0, 1000, 8);
+            }
+            public EnvironmentSnapshot environment() { return new EnvironmentSnapshot(terrain, List.of(), null); }
+            public List<SonarContact> sonarContacts() { return passive; }
+            public List<SonarContact> activeSonarReturns() { return active; }
+            public int activeSonarCooldownTicks() { return 1; }
+        };
+    }
+
+    private static final class RecordingOutput implements SubmarineOutput {
+        double planes;
+        int launches;
+        public void setRudder(double value) { }
+        public void setSternPlanes(double value) { planes = value; }
+        public void setThrottle(double value) { }
+        public void setBallast(double value) { }
+        public void launchTorpedo(TorpedoLaunchCommand command) { launches++; }
+    }
+}

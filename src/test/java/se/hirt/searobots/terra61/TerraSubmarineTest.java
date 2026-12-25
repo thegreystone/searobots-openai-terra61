@@ -48,6 +48,22 @@ class TerraSubmarineTest {
                 "a torpedo heard after launching could be ours and must not start the depth warning");
     }
 
+    @Test void biasedPassiveRangeDoesNotReplaceRecentActiveFix() {
+        var sub = new TerraSubmarine();
+        start(sub, DEEP_WATER);
+        var out = new RecordingOutput();
+        var biasedPassive = new SonarContact(0, 20, 5000, false, 0, 0.01, 3000,
+                Double.NaN, 0.3, Double.NaN, Double.NaN, SonarContact.Classification.SUBMARINE);
+
+        sub.onTick(input(1000, List.of(), List.of(TARGET)), out);
+        sub.onTick(input(1101, List.of(biasedPassive), List.of()), out);
+
+        assertEquals(2, out.launches, "a poor passive range should not suppress the second shot");
+        var coordinates = out.lastMission.split(",");
+        assertEquals(1000, Double.parseDouble(coordinates[1]), 1e-9,
+                "the firing solution should retain the recent active range");
+    }
+
     @Test void warningInShallowWaterCommandsAnAscent() {
         var sub = new TerraSubmarine();
         start(sub, SHALLOW_WATER);
@@ -111,10 +127,11 @@ class TerraSubmarineTest {
     private static final class RecordingOutput implements SubmarineOutput {
         double planes, rudder;
         int launches;
+        String lastMission;
         public void setRudder(double value) { rudder = value; }
         public void setSternPlanes(double value) { planes = value; }
         public void setThrottle(double value) { }
         public void setBallast(double value) { }
-        public void launchTorpedo(TorpedoLaunchCommand command) { launches++; }
+        public void launchTorpedo(TorpedoLaunchCommand command) { launches++; lastMission = command.missionData(); }
     }
 }

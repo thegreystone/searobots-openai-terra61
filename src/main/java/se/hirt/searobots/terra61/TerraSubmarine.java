@@ -29,7 +29,9 @@ public final class TerraSubmarine implements SubmarineController {
             }
         }
         if (enemy != null && Double.isFinite(enemy.estimatedDepth())) depth = enemy.estimatedDepth();
-        var estimate = track.update(pos, enemy, in.deltaTimeSeconds()).orElse(null);
+        // Passive TMA range can have kilometre-scale bias. Preserve the active fix
+        // between pings instead of allowing a weak passive range to replace it.
+        var estimate = track.update(pos, enemy != null && enemy.isActive() ? enemy : null, in.deltaTimeSeconds()).orElse(null);
         double course = Math.atan2(-pos.x(), -pos.y());
         if (enemy != null) course = enemy.bearing();
         else if (estimate != null && estimate.secondsSinceContact() < 90)
@@ -49,7 +51,7 @@ public final class TerraSubmarine implements SubmarineController {
             double range = Math.hypot(dx, dy), bearing = Math.atan2(dx, dy);
             if (range < 5500 && range > 250 && Math.abs(angle(bearing - in.self().pose().heading())) < 0.35) {
                 String mission = estimate.x() + "," + estimate.y() + "," + depth;
-                out.launchTorpedo(new TorpedoLaunchCommand(bearing, 0, 30, mission));
+                out.launchTorpedo(new TorpedoLaunchCommand(bearing, 0, 5, mission));
                 lastShot = in.tick();
                 shots++;
             }

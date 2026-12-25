@@ -6,13 +6,22 @@ import se.hirt.searobots.api.*;
 public final class TerraSubmarine implements SubmarineController {
     private SonarTrack track = new SonarTrack(15);
     private long lastShot = -10000;
+    private long warningTick = -10000;
+    private double evasiveDepth;
     private int shots;
     private double depth = -100;
 
     @Override public String name() { return "Terra 6.1"; }
     @Override public String shortName() { return "T6"; }
     @Override public TorpedoController createTorpedoController() { return new TerraTorpedo(); }
-    @Override public void onMatchStart(MatchContext context) { track = new SonarTrack(15); lastShot = -10000; shots = 0; depth = -100; }
+    @Override public void onMatchStart(MatchContext context) {
+        track = new SonarTrack(15);
+        lastShot = -10000;
+        warningTick = -10000;
+        evasiveDepth = -100;
+        shots = 0;
+        depth = -100;
+    }
 
     @Override public void onTick(SubmarineInput in, SubmarineOutput out) {
         var pos = in.self().pose().position();
@@ -42,6 +51,15 @@ public final class TerraSubmarine implements SubmarineController {
         else if (estimate != null && estimate.secondsSinceContact() < 90)
             course = Math.atan2(estimate.x() - pos.x(), estimate.y() - pos.y());
 
+        // Before our first launch, a classified torpedo cannot be one of ours.
+        // Hold a vertical maneuver across intermittent sonar detections.
+        if (shots == 0 && threat != null && threat.signalExcess() > 8) {
+            if (in.tick() - warningTick >= 500) {
+                double floor = in.environment().terrain().elevationAt(pos.x(), pos.y());
+                evasiveDepth = floor < -300 && pos.z() > -150 ? -220 : -25;
+            }
+            warningTick = in.tick();
+        }
         // Sprint across the incoming bearing; prioritize staying alive over tube alignment.
         if (threat != null && threat.signalExcess() > 0) {
             double a = threat.bearing() + Math.PI / 2;
@@ -81,6 +99,7 @@ public final class TerraSubmarine implements SubmarineController {
             }
             course += left < right ? -0.8 : 0.8;
         }
+        if (in.tick() - warningTick < 500) desiredDepth = evasiveDepth;
         desiredDepth = Math.min(-25, Math.max(desiredDepth, worst + 75));
         double headingError = angle(course - in.self().pose().heading());
         out.setRudder(Math.clamp(headingError * 2 - in.self().velocity().angular().z() * 3, -1, 1));

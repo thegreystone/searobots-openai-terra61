@@ -32,6 +32,11 @@ public final class TerraSubmarine implements SubmarineController {
         // Passive TMA range can have kilometre-scale bias. Preserve the active fix
         // between pings instead of allowing a weak passive range to replace it.
         var estimate = track.update(pos, enemy != null && enemy.isActive() ? enemy : null, in.deltaTimeSeconds()).orElse(null);
+        // Publish a bounded, low-rate estimate for post-match tracking diagnostics.
+        if (estimate != null && estimate.secondsSinceFix() < 60 && in.tick() % 250 == 0) {
+            double alive = Math.max(0, 1 - estimate.secondsSinceContact() / 60);
+            out.publishContactEstimate(estimate.toContactEstimate(alive, "track"));
+        }
         double course = Math.atan2(-pos.x(), -pos.y());
         if (enemy != null) course = enemy.bearing();
         else if (estimate != null && estimate.secondsSinceContact() < 90)

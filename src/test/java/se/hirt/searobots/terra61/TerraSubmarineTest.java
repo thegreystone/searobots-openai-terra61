@@ -12,6 +12,7 @@ class TerraSubmarineTest {
             new double[] {-1000, -1000, -1000, -1000}, 2, 2, -10000, -10000, 20000);
     private static final TerrainMap SHALLOW_WATER = new TerrainMap(
             new double[] {-200, -200, -200, -200}, 2, 2, -10000, -10000, 20000);
+    private static final CurrentField STILL_WATER = new CurrentField(List.of());
     private static final SonarContact TORPEDO = new SonarContact(
             0, 20, 0, false, 23, 0.01, 0, Double.NaN, 0, Double.NaN, Double.NaN,
             SonarContact.Classification.TORPEDO);
@@ -21,7 +22,7 @@ class TerraSubmarineTest {
 
     @Test void earlyTorpedoWarningPersistsAndThenExpires() {
         var sub = new TerraSubmarine();
-        sub.onMatchStart(null);
+        start(sub, DEEP_WATER);
         var out = new RecordingOutput();
 
         sub.onTick(input(1000, List.of(TORPEDO), List.of()), out);
@@ -36,7 +37,7 @@ class TerraSubmarineTest {
 
     @Test void torpedoContactAfterOwnLaunchDoesNotStartEarlyWarning() {
         var sub = new TerraSubmarine();
-        sub.onMatchStart(null);
+        start(sub, DEEP_WATER);
         var out = new RecordingOutput();
 
         sub.onTick(input(1000, List.of(), List.of(TARGET)), out);
@@ -49,7 +50,7 @@ class TerraSubmarineTest {
 
     @Test void warningInShallowWaterCommandsAnAscent() {
         var sub = new TerraSubmarine();
-        sub.onMatchStart(null);
+        start(sub, SHALLOW_WATER);
         var out = new RecordingOutput();
 
         sub.onTick(input(1000, List.of(TORPEDO), List.of(), SHALLOW_WATER), out);
@@ -60,6 +61,10 @@ class TerraSubmarineTest {
         return input(tick, passive, active, DEEP_WATER);
     }
 
+    private static void start(TerraSubmarine sub, TerrainMap terrain) {
+        sub.onMatchStart(new MatchContext(MatchConfig.withDefaults(1), terrain, List.of(), STILL_WATER));
+    }
+
     private static SubmarineInput input(long tick, List<SonarContact> passive, List<SonarContact> active, TerrainMap terrain) {
         return new SubmarineInput() {
             public long tick() { return tick; }
@@ -67,7 +72,7 @@ class TerraSubmarineTest {
             public SubmarineState self() {
                 return new SubmarineState(Pose.at(0, 0, -100, 0), Velocity.ZERO, 0, 1000, 8);
             }
-            public EnvironmentSnapshot environment() { return new EnvironmentSnapshot(terrain, List.of(), null); }
+            public EnvironmentSnapshot environment() { return new EnvironmentSnapshot(terrain, List.of(), STILL_WATER); }
             public List<SonarContact> sonarContacts() { return passive; }
             public List<SonarContact> activeSonarReturns() { return active; }
             public int activeSonarCooldownTicks() { return 1; }
